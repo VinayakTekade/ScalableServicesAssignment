@@ -1,0 +1,21 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seed-job
+spec:
+  template:
+    spec:
+      containers:
+      - name: seed
+        image: python:3.9-slim
+        command: ["bash", "-c"]
+        args: ["pip install pandas psycopg2-binary sqlalchemy && python /app/seed_data.py"]
+        volumeMounts:
+        - name: app-code
+          mountPath: /app
+      restartPolicy: Never
+      volumes:
+      - name: app-code
+        hostPath:
+          path: /run/desktop/mnt/host/c/Users/vinay/Downloads/ScalableServicesAssignment
+          type: Directory

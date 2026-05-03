@@ -1,0 +1,103 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres:
+    image: postgres:15
+    environment:
+      - POSTGRES_USER=myuser
+      - POSTGRES_PASSWORD=mypassword
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U myuser" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  customer-service:
+    build: ./customer-service
+    ports:
+      - "8001:8001"
+    environment:
+      - DATABASE_URL=postgresql://myuser:mypassword@postgres:5432/customer_db
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  account-service:
+    build: ./account-service
+    ports:
+      - "8002:8002"
+    environment:
+      - DATABASE_URL=postgresql://myuser:mypassword@postgres:5432/account_db
+      - CUSTOMER_SERVICE_URL=http://customer-service:8001
+    depends_on:
+      customer-service:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+
+  transaction-service:
+    build: ./transaction-service
+    ports:
+      - "8003:8003"
+    environment:
+      - DATABASE_URL=postgresql://myuser:mypassword@postgres:5432/transaction_db
+      - ACCOUNT_SERVICE_URL=http://account-service:8002
+      - RABBITMQ_URL=rabbitmq
+    depends_on:
+      account-service:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  notification-service:
+    build: ./notification-service
+    ports:
+      - "8004:8004"
+    environment:
+      - DATABASE_URL=postgresql://myuser:mypassword@postgres:5432/notification_db
+      - RABBITMQ_URL=rabbitmq
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
+  prometheus:
+    image: prom/prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+
+  seed-job:
+    image: python:3.9-slim
+    volumes:
+      - .:/app
+    working_dir: /app
+    command: bash -c "pip install pandas psycopg2-binary sqlalchemy && python seed_data.py"
+    depends_on:
+      customer-service:
+        condition: service_started
+      account-service:
+        condition: service_started
+      transaction-service:
+        condition: service_started
+      postgres:
+        condition: service_healthy

@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: transaction-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: transaction-service
+  template:
+    metadata:
+      labels:
+        app: transaction-service
+    spec:
+      containers:
+      - name: transaction-service
+        image: scalableservicesassignment-transaction-service:latest
+        imagePullPolicy: IfNotPresent  
+        ports:
+        - containerPort: 8003
+        env:
+        - name: DATABASE_URL
+          value: "postgresql://myuser:mypassword@postgres:5432/transaction_db"
+        - name: ACCOUNT_SERVICE_URL
+          value: "http://account-service:8002"
+        - name: RABBITMQ_URL
+          value: "rabbitmq"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8003
+          initialDelaySeconds: 15
+          periodSeconds: 20

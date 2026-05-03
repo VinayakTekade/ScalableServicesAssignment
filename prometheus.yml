@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: 'fastapi-services'
+    static_configs:
+      - targets: ['customer-service:8001', 'account-service:8002', 'transaction-service:8003', 'notification-service:8004']
